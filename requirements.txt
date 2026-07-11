@@ -1,0 +1,43 @@
+# ---------------------------------------------------------------------------
+# Developed/tested on Python 3.14 (all wheels resolve). 3.11+ recommended.
+# Versions are loose lower-bounds for a clean first install; run
+# `pip freeze > requirements.lock.txt` once the demo works for exact repro.
+# ---------------------------------------------------------------------------
+
+# --- Core / config ---
+python-dotenv>=1.0
+pyyaml>=6.0
+pydantic>=2.6
+
+# --- LLM + orchestration ---
+langgraph>=0.2
+langchain-core>=0.3
+openai>=1.30            # OpenAI-compatible client — drives BOTH Ollama and Groq
+
+# --- Embeddings / reranking (CPU) ---
+sentence-transformers>=3.0
+torch>=2.2             # CPU build; on Windows the default index provides CPU wheels
+
+# --- Vector store + hybrid retrieval ---
+chromadb>=0.5
+rank-bm25>=0.2
+
+# --- Parsing / ingestion ---
+pymupdf>=1.24          # fast PDF text + layout
+pdfplumber>=0.11       # PDF table extraction
+python-docx>=1.1       # DOCX
+python-pptx>=0.6       # PPTX (fast-follow)
+openpyxl>=3.1          # XLSX engine for pandas
+pandas>=2.2
+duckdb>=1.0            # text-to-SQL over spreadsheets
+markdown>=3.6
+beautifulsoup4>=4.12   # HTML (bonus)
+pillow>=10.3           # image handling
+pytesseract>=0.3.10    # OCR (needs the Tesseract binary installed separately)
+
+# --- UI ---
+streamlit>=1.36
+
+# --- Utils ---
+tiktoken>=0.7
+numpy>=1.26

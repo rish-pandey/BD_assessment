@@ -1,0 +1,47 @@
+# ---------------------------------------------------------------------------
+# Central config. Runtime secrets/overrides come from .env (see src/config.py).
+# Tuned for CPU-only, ~12 GB RAM. Bump numbers up on stronger hardware.
+# ---------------------------------------------------------------------------
+
+llm:
+  # provider + models are read from .env; these are non-secret behavioural knobs
+  temperature: 0.1
+  max_tokens: 1024
+  request_timeout_s: 120
+
+embeddings:
+  model: BAAI/bge-small-en-v1.5   # 384-d, fast on CPU
+  batch_size: 32
+  # bge models want a query prefix for retrieval quality
+  query_prefix: "Represent this sentence for searching relevant passages: "
+
+chunking:
+  target_tokens: 512
+  overlap_tokens: 80
+  # tables are kept whole (not split) so structured reasoning stays intact
+  keep_tables_whole: true
+
+retrieval:
+  top_k_dense: 20
+  top_k_sparse: 20
+  rrf_k: 60            # reciprocal-rank-fusion constant
+  final_k: 5           # chunks handed to synthesis after rerank
+  rerank:
+    enabled: true
+    model: BAAI/bge-reranker-base
+    candidates: 20     # rerank this many fused hits down to final_k
+
+vectorstore:
+  provider: chroma
+  persist_dir: data/index/chroma
+  collection: documents
+
+agents:
+  verification:
+    min_confidence: 0.45   # below this -> graceful "I don't know"
+    max_retries: 1         # Critic can trigger one re-retrieval loop
+
+paths:
+  uploads: data/uploads
+  cache: data/cache
+  logs: logs

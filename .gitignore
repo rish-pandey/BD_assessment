@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+myvenv/
+
+# Assignment brief — not part of the deliverable
+BD AI Engineer*.pdf
+
+# Environment / secrets
+.env
+
+# Data & artifacts (keep small curated samples only under data/samples/)
+data/uploads/
+data/index/
+data/cache/
+*.sqlite3
+chroma/
+.chroma/
+
+# Models
+models/
+*.gguf
+
+# Logs
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Notebooks
+.ipynb_checkpoints/

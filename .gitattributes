@@ -1,0 +1,14 @@
+# Normalize line endings: store text as LF in the repo, check out native.
+# This silences the "LF will be replaced by CRLF" warnings on Windows.
+* text=auto eol=lf
+
+# Treat these as binary (never touch line endings / diff as text).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.xlsx binary
+*.xls  binary
+*.docx binary
+*.pptx binary
