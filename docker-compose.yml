@@ -1,0 +1,19 @@
+# One-command setup:  docker compose up --build
+# Then open http://localhost:8501
+services:
+  docchat:
+    build: .
+    ports:
+      - "8501:8501"
+    # Reads GROQ_API_KEY / LLM_PROVIDER etc. from your local .env at runtime
+    # (the file is NOT baked into the image).
+    env_file:
+      - .env
+    environment:
+      # Override any host-specific Tesseract path; the container has it on PATH.
+      - TESSERACT_CMD=
+    volumes:
+      # Persist the vector index and uploads across container restarts, and
+      # make the bundled samples available for the "Load samples" button.
+      - ./data:/app/data
+    restart: unless-stopped

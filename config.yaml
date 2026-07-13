@@ -28,7 +28,9 @@ retrieval:
   final_k: 5           # chunks handed to synthesis after rerank
   rerank:
     enabled: true
-    model: BAAI/bge-reranker-base
+    # MiniLM cross-encoder: ~80 MB, fast on CPU. For higher accuracy on stronger
+    # hardware, swap in BAAI/bge-reranker-base (~1.1 GB, much slower on CPU).
+    model: cross-encoder/ms-marco-MiniLM-L-6-v2
     candidates: 20     # rerank this many fused hits down to final_k
 
 vectorstore:

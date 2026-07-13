@@ -1,0 +1,25 @@
+# Keep the build context small and secrets out of the image.
+myvenv/
+.venv/
+venv/
+env/
+.git/
+.gitignore
+.gitattributes
+
+# Secrets — injected at runtime via docker-compose env_file, never baked in.
+.env
+
+# Regenerated inside the container / not needed for the image.
+data/index/
+data/uploads/
+data/cache/
+logs/
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Misc
+BD AI Engineer*.pdf
+.cache/
+*.log
