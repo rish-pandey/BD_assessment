@@ -135,7 +135,9 @@ def result_to_markdown(cols: list[str], rows: list[list], max_rows: int = 20) ->
 _SQL_SYSTEM = (
     "You are a precise data analyst. Given a DuckDB SQL schema and a question, "
     "write ONE read-only SQL query (SELECT/WITH only) that answers it. "
-    "Use exact table and column names from the schema. Return ONLY the SQL, no prose."
+    "Use exact table and column names from the schema. "
+    "For text/string filters, match case-insensitively (use ILIKE or lower()). "
+    "Return ONLY the SQL, no prose."
 )
 
 
@@ -219,11 +221,17 @@ def get_registry() -> TableRegistry:
 
 
 def table_node(state) -> dict:
-    """LangGraph node: run the Table agent and expose its result as context."""
+    """LangGraph node: run the Table agent and expose its result as context.
+
+    An error *or an empty result set* is treated as "not answered here" (empty
+    context), which lets the graph fall back to document retrieval instead of
+    emitting a bare "I don't know".
+    """
     result = TableAgent(get_registry()).answer(state["question"])
-    if result["error"]:
+    if result["error"] or not result["rows"]:
+        reason = result["error"] or "no matching rows"
         return {"table_result": result, "context": "",
-                "citations": [], "trace": [f"table -> error: {result['error']}"]}
+                "citations": [], "trace": [f"table -> {reason} (fallback)"]}
     context = (
         "[T] Result of a SQL query over the uploaded spreadsheet(s):\n"
         f"SQL: {result['sql']}\n\n{result['answer_markdown']}"

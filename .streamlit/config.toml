@@ -1,0 +1,12 @@
+# Keeps the demo stable and the terminal clean.
+[server]
+# Disable the file watcher: no hot-reload interrupting a live query, and no
+# noisy probing of unused transformers vision models (the torchvision warnings).
+fileWatcherType = "none"
+headless = true
+
+[logger]
+level = "error"          # quiet terminal for screen recording
+
+[browser]
+gatherUsageStats = false

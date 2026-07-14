@@ -41,6 +41,12 @@ def finalize_idk_node(state: GraphState) -> dict:
     }
 
 
+def after_table(state: GraphState) -> str:
+    """If the SQL produced rows, synthesize; otherwise fall back to retrieval."""
+    tr = state.get("table_result") or {}
+    return "synthesize" if tr.get("rows") else "retrieve"
+
+
 def after_verify(state: GraphState) -> str:
     """Conditional edge out of verify: end, retry, or give up gracefully."""
     if state.get("verified"):
@@ -69,7 +75,10 @@ def get_pipeline():
         "smalltalk": "smalltalk",
     })
     g.add_edge("retrieve", "synthesize")
-    g.add_edge("table", "synthesize")
+    g.add_conditional_edges("table", after_table, {
+        "synthesize": "synthesize",
+        "retrieve": "retrieve",
+    })
     g.add_edge("synthesize", "verify")
     g.add_conditional_edges("verify", after_verify, {
         "retry": "retrieve",
