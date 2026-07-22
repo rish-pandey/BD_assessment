@@ -13,10 +13,12 @@ Design goals:
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import time
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from openai import OpenAI
@@ -101,6 +103,75 @@ class LLMProvider:
             json_mode=True,
         )
         return _extract_json(raw)
+
+    # ------------------------------------------------------------------ #
+    # Vision support
+    # ------------------------------------------------------------------ #
+    def chat_vision(
+        self,
+        messages: list[Message],
+        image_path: str | Path,
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        retries: int = 2,
+    ) -> str:
+        """Call the VLM with an image.
+
+        Constructs a standard OpenAI multimodal payload.
+        """
+        # Determine the vision model
+        # If Groq is selected, we override the model to qwen/qwen3.6-27b for vision tasks
+        model = self.settings.model
+        if self.settings.provider == "groq" and "vision" not in model.lower() and model != "qwen/qwen3.6-27b":
+            model = "qwen/qwen3.6-27b"
+
+        # Encode image to base64
+        try:
+            with open(image_path, "rb") as image_file:
+                base64_image = base64.b64encode(image_file.read()).decode("utf-8")
+            ext = Path(image_path).suffix.lower().lstrip(".")
+            mime_type = f"image/{ext}" if ext in ("png", "jpg", "jpeg", "webp", "gif") else "image/png"
+        except Exception as err:
+            raise RuntimeError(f"Failed to encode image {image_path}: {err}") from err
+
+        # The last message content is converted into multimodal content
+        v_messages = [msg.copy() for msg in messages[:-1]]
+        last_msg = messages[-1] if messages else {"role": "user", "content": "Analyze this image."}
+        user_text = last_msg.get("content", "")
+
+        multimodal_content = [
+            {"type": "text", "text": user_text},
+            {
+                "type": "image_url",
+                "image_url": {
+                    "url": f"data:{mime_type};base64,{base64_image}"
+                }
+            }
+        ]
+
+        v_messages.append({
+            "role": last_msg.get("role", "user"),
+            "content": multimodal_content
+        })
+
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": v_messages,
+            "temperature": self.settings.temperature if temperature is None else temperature,
+            "max_tokens": self.settings.max_tokens if max_tokens is None else max_tokens,
+        }
+
+        last_err: Exception | None = None
+        for attempt in range(retries + 1):
+            try:
+                resp = self.client.chat.completions.create(**kwargs)
+                return (resp.choices[0].message.content or "").strip()
+            except Exception as err:  # noqa: BLE001
+                last_err = err
+                if attempt < retries:
+                    time.sleep(1.5 * (attempt + 1))
+        raise RuntimeError(f"LLM vision call failed after {retries + 1} attempts: {last_err}")
 
     def health_check(self) -> bool:
         """Quick round-trip to confirm the backend is reachable."""

@@ -43,8 +43,44 @@ def synthesize_node(state: GraphState) -> dict:
         "role": "user",
         "content": f"Context:\n{context}\n\nQuestion: {state['question']}\n\nAnswer:",
     })
-    answer = get_llm().chat(messages)
-    return {"answer": answer.strip(), "trace": ["synthesis -> drafted answer"]}
+
+    # Search retrieved chunks for an associated image_path (VLM support)
+    from pathlib import Path
+    from src.config import get_settings
+    settings = get_settings()
+
+    image_path = None
+    vlm_supported = True
+    if settings.llm.provider == "ollama" and not any(k in settings.llm.model.lower() for k in ("llava", "vision", "vl")):
+        vlm_supported = False
+
+    if vlm_supported:
+        hits = state.get("retrieved") or []
+        for sc in hits:
+            meta = {}
+            if hasattr(sc, "chunk") and sc.chunk and hasattr(sc.chunk, "meta"):
+                meta = sc.chunk.meta
+            elif isinstance(sc, dict):
+                meta = sc.get("chunk", {}).get("meta", {})
+            
+            path_str = meta.get("image_path") if isinstance(meta, dict) else None
+            if path_str and Path(path_str).exists():
+                image_path = Path(path_str)
+                break
+
+    answer = None
+    trace_msg = "synthesis -> drafted answer"
+    if image_path:
+        try:
+            answer = get_llm().chat_vision(messages, image_path)
+            trace_msg = f"synthesis -> visual draft answer using VLM with {image_path.name}"
+        except Exception as err:
+            trace_msg = f"synthesis -> visual VLM failed ({err}), falling back to text"
+
+    if answer is None:
+        answer = get_llm().chat(messages)
+
+    return {"answer": answer.strip(), "trace": [trace_msg]}
 
 
 def smalltalk_node(state: GraphState) -> dict:

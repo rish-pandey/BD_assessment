@@ -101,6 +101,30 @@ def _ocr_image(img) -> str:
 # --------------------------------------------------------------------------- #
 # Documents
 # --------------------------------------------------------------------------- #
+def _describe_image_with_vlm(image_path: Path, prompt: str) -> str:
+    """Send an image to the VLM to generate a detailed text summary/description."""
+    try:
+        from src.config import get_settings
+        settings = get_settings()
+        
+        # Safety check: if Ollama is selected but not a vision model, skip it
+        if settings.llm.provider == "ollama" and not any(k in settings.llm.model.lower() for k in ("llava", "vision", "vl")):
+            log.info("Skipping VLM description: local Ollama model '%s' is not a vision model.", settings.llm.model)
+            return ""
+
+        from src.llm.provider import get_llm
+        llm = get_llm()
+        messages = [
+            {"role": "user", "content": prompt}
+        ]
+        # Request a visual analysis
+        response = llm.chat_vision(messages, image_path, max_tokens=1024, temperature=0.1)
+        return response.strip()
+    except Exception as err:
+        log.warning("VLM image description failed for %s: %s. Falling back to default OCR.", image_path.name, err)
+        return ""
+
+
 def load_pdf(path: Path) -> list[Element]:
     """PDF via PyMuPDF (text per page) + pdfplumber (tables); OCR scanned pages."""
     import fitz  # PyMuPDF
@@ -108,20 +132,63 @@ def load_pdf(path: Path) -> list[Element]:
     tables_by_page = _extract_pdf_tables(path)
     elements: list[Element] = []
     doc = fitz.open(path)
+    
+    # Prepare cache directory for PDF page images
+    cache_dir = get_settings().abspath("data/cache/images")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    
     try:
         for i, page in enumerate(doc, start=1):
             text = page.get_text("text").strip()
             ctype = ChunkType.TEXT
-            if len(text) < 20:  # near-empty extraction => likely scanned page
+            
+            # Save PDF page as image for vision analysis
+            img_path = cache_dir / f"{path.stem}_page_{i}.png"
+            image_path_str = None
+            try:
+                pix = page.get_pixmap(dpi=150)
+                pix.save(str(img_path))
+                image_path_str = str(img_path)
+            except Exception as err:
+                log.warning("Failed to save page image for %s page %d: %s", path.name, i, err)
+
+            meta = {}
+            if image_path_str:
+                meta["image_path"] = image_path_str
+
+            is_scanned = len(text) < 20
+            if is_scanned:
                 ocr_text = _ocr_pdf_page(page)
                 if ocr_text:
                     text, ctype = ocr_text, ChunkType.OCR
+
+            # If scanned or very little text (like a mechanical drawing), run VLM description
+            if (is_scanned or len(text) < 150) and image_path_str:
+                vlm_desc = _describe_image_with_vlm(
+                    Path(image_path_str),
+                    "Analyze this PDF page (scanned document or technical drawing). "
+                    "Reconstruct any title blocks, list all dimensions, labels, and text annotations. "
+                    "Describe the diagrams, components, layout, and visual features in detail."
+                )
+                if vlm_desc:
+                    if text.strip():
+                        text = f"[Extracted Text/OCR]\n{text}\n\n[Visual Analysis & Dimensions]\n{vlm_desc}"
+                    else:
+                        text = vlm_desc
+                        ctype = ChunkType.OCR
+
             if text.strip():
-                elements.append(Element(text=text, type=ctype, page=i))
+                elements.append(Element(text=text, type=ctype, page=i, meta=meta))
+            elif image_path_str:
+                placeholder = f"Scanned page from {path.name} (page {i})"
+                elements.append(Element(text=placeholder, type=ChunkType.OCR, page=i, meta=meta))
+
             for tbl_md in tables_by_page.get(i, []):
+                tbl_meta = {"format": "markdown"}
+                if image_path_str:
+                    tbl_meta["image_path"] = image_path_str
                 elements.append(
-                    Element(text=tbl_md, type=ChunkType.TABLE, page=i,
-                            meta={"format": "markdown"})
+                    Element(text=tbl_md, type=ChunkType.TABLE, page=i, meta=tbl_meta)
                 )
     finally:
         doc.close()
@@ -270,7 +337,7 @@ def _table_element_from_df(df, path: Path, display_name: str,
         "kind": "table_source",
         "path": str(path),
         "sheet": sheet,
-        "columns": [str(c) for c in df.columns],
+   "columns": [str(c) for c in df.columns],
         "n_rows": n_rows,
         "n_cols": n_cols,
     }
@@ -313,10 +380,26 @@ def load_image(path: Path) -> list[Element]:
 
     img = Image.open(path)
     text = _ocr_image(img)
-    if not text:
-        log.info("No OCR text recovered from %s", path.name)
+    
+    # Run VLM description to extract visual details and dimensions
+    vlm_desc = _describe_image_with_vlm(
+        path,
+        "Analyze this image or technical diagram. Extract all visible text, numbers, "
+        "and reconstruct any tables in Markdown. If it is an engineering drawing, diagram, "
+        "or chart, describe the visual elements, parts, and all dimensions or data values shown."
+    )
+    
+    if vlm_desc:
+        if text.strip():
+            text = f"[OCR Text]\n{text}\n\n[Visual Analysis & Dimensions]\n{vlm_desc}"
+        else:
+            text = vlm_desc
+
+    if not text.strip():
+        log.info("No OCR text or VLM description recovered from %s", path.name)
         return []
-    return [Element(text=text, type=ChunkType.OCR, page=1, meta={"ocr": True})]
+        
+    return [Element(text=text, type=ChunkType.OCR, page=1, meta={"ocr": True, "image_path": str(path)})]
 
 
 def load_code(path: Path) -> list[Element]:
